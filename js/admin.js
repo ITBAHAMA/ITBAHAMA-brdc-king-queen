@@ -132,6 +132,7 @@
     if (!store.nominees.length) nl.append(h("li", { style: "grid-template-columns:1fr", class: "muted" }, "No nominees yet. Add the first one above."));
 
     renderDraft();
+    renderBulk();
     const ev = $("#ev-name"); if (document.activeElement !== ev) ev.value = eventName();
 
     // reset
@@ -262,6 +263,63 @@
       $("#nm-name").focus();
     });
   });
+  // ---------- bulk add ----------
+  const cleanName = s => s.trim().replace(/\s+/g, " ").slice(0, 60);
+  function bulkPlan() {
+    const have = new Set(store.nominees.map(n => n.category + ":" + n.name.toLowerCase()));
+    const plan = [], seen = new Set();
+    let skipped = 0;
+    for (const [cat, id] of [["king", "#bulk-king"], ["queen", "#bulk-queen"]]) {
+      for (const line of $(id).value.split(/\r?\n/)) {
+        const name = cleanName(line);
+        if (!name) continue;
+        const key = cat + ":" + name.toLowerCase();
+        if (have.has(key) || seen.has(key)) { skipped++; continue; }
+        seen.add(key); plan.push({ cat, name });
+      }
+    }
+    return { plan, skipped };
+  }
+  let bulkRunning = false, bulkMsg = "";   // bulkMsg: result of the last run, shown until the boxes are edited
+  function renderBulk() {
+    if (bulkRunning) return;
+    const { plan, skipped } = bulkPlan();
+    const k = plan.filter(x => x.cat === "king").length, q = plan.length - k;
+    $("#bulk-add").disabled = !plan.length || S.busy;
+    $("#bulk-add").textContent = plan.length ? `Add ${plan.length} nominee${plan.length === 1 ? "" : "s"}` : "Add nominees";
+    $("#bulk-st").textContent = plan.length || skipped
+      ? `${k} King, ${q} Queen${skipped ? ` · ${skipped} already on the list, skipped` : ""}` : bulkMsg;
+  }
+  $("#bulk-king").addEventListener("input", () => { bulkMsg = ""; renderBulk(); });
+  $("#bulk-queen").addEventListener("input", () => { bulkMsg = ""; renderBulk(); });
+  $("#bulk-add").addEventListener("click", async () => {
+    const { plan } = bulkPlan();
+    if (!plan.length || bulkRunning || S.busy) return;
+    bulkRunning = true; S.busy = true;
+    $("#bulk-add").disabled = true; $("#bulk-king").readOnly = $("#bulk-queen").readOnly = true;
+    const failed = { king: [], queen: [] };
+    let added = 0, stopped = false;
+    for (let i = 0; i < plan.length; i++) {
+      const { cat, name } = plan[i];
+      $("#bulk-st").textContent = `Adding ${i + 1} of ${plan.length}: ${name}`;
+      try { await admin("kq_admin_add_nominee", { p_name: name, p_category: cat, p_unit: "", p_photo: "" }); added++; }
+      catch (e) {
+        if (e && e.handled) { stopped = true; for (const r of plan.slice(i)) failed[r.cat].push(r.name); break; }  // PIN rejected: signed out
+        failed[cat].push(name);
+      }
+    }
+    // Leave only the names that didn't go in, so they can be retried.
+    $("#bulk-king").value = failed.king.join("\n"); $("#bulk-queen").value = failed.queen.join("\n");
+    $("#bulk-king").readOnly = $("#bulk-queen").readOnly = false;
+    bulkRunning = false; S.busy = false;
+    window.KQ.refreshAll(); pollTally(); render();
+    const nFail = failed.king.length + failed.queen.length;
+    const msg = nFail ? `Added ${added}. ${nFail} didn't go in${stopped ? " (signed out)" : ""}; they're left in the boxes to try again.` : `Added ${added} nominees.`;
+    bulkMsg = nFail ? "" : msg;
+    $("#bulk-st").textContent = msg; toast(msg);
+
+  });
+
   $("#ev-form").addEventListener("submit", e => {
     e.preventDefault();
     const v = $("#ev-name").value.trim().slice(0, 70) || C.defaultEvent;
