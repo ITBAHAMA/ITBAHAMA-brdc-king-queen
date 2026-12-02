@@ -24,6 +24,7 @@ Guests don't need an account. The organizer page asks for the **admin PIN**. Ask
 1. Unlock with the admin PIN.
 2. **Nominees:** enter the name and pick King or Queen. **Take photo** opens the phone camera; the photo is resized and saved with the nominee. Use **Retake** or **Add photo** on an existing nominee to change it.
    - **Add many at once:** paste a list of Kings and a list of Queens (one name per line), or upload a Notepad .txt file into each box (button or drag-and-drop; plain and "Unicode" Notepad files both work). Names already on the list are skipped; any that fail stay in the boxes to retry.
+   - **Remove all nominees** (above the nominee list) clears every nominee and photo after a confirmation step.
 3. **Open voting** (needs at least one King and one Queen).
 4. **Present on screen** opens the full-screen projector view with glowing particles. Its control bar (move the mouse to show it; it hides itself) steps through **Open voting → Close voting → Reveal winners**, each needing a second tap to confirm. **Reveal winners** plays the reveal: a build-up line, then the King and the Queen unveiled one after the other with a gold flash, light rays, a falling crown and spark bursts, ending in falling gold glitter. **Replay reveal** plays it again.
 5. **Close voting**, then **Reveal winners**. Ties are shown as ties.

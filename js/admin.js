@@ -5,7 +5,7 @@
 
   const S = {
     pin: null, busy: false, tally: null, draft: { src: null, working: false },
-    rowWorking: null, pendingRemove: null, confirmReset: false, lastStatus: null, animate: false
+    rowWorking: null, pendingRemove: null, confirmReset: false, confirmRemoveAll: false, removeProgress: null, lastStatus: null, animate: false
   };
   const savePin = p => { try { p ? sessionStorage.setItem("kq_pin", p) : sessionStorage.removeItem("kq_pin"); } catch (e) {} };
   const loadPin = () => { try { return sessionStorage.getItem("kq_pin"); } catch (e) { return null; } };
@@ -105,6 +105,7 @@
     }
 
     // nominees list
+    renderNomTools();
     const nl = $("#nom-list"); nl.replaceChildren();
     for (const c of CATS) for (const n of byCat(c.key)) {
       const ph = photo(n);
@@ -147,6 +148,42 @@
         toast(`Deleted ${r.deleted} ${r.deleted === 1 ? "ballot" : "ballots"}.`);
       }) }, `Delete ${count} ${count === 1 ? "ballot" : "ballots"}`),
       h("button", { type: "button", class: "btn btn-sm", onclick: () => { S.confirmReset = false; render(); } }, "Cancel")));
+  }
+
+  // ---------- remove all nominees ----------
+  function renderNomTools() {
+    const box = $("#nom-tools"); box.replaceChildren();
+    const all = store.nominees, k = byCat("king").length, q = byCat("queen").length;
+    if (!all.length && !S.removeProgress) return;
+    if (S.removeProgress) { box.append(h("span", { class: "count", role: "status", text: S.removeProgress })); return; }
+    box.append(h("span", { class: "count", text: `${all.length} ${all.length === 1 ? "nominee" : "nominees"} · ${k} King, ${q} Queen` }));
+    if (!S.confirmRemoveAll) {
+      box.append(h("button", { type: "button", class: "btn btn-sm btn-danger", disabled: S.busy || null,
+        onclick: () => { S.confirmRemoveAll = true; render(); } }, "Remove all nominees"));
+      return;
+    }
+    const ballots = S.tally ? S.tally.total : 0;
+    const warn = status() === "setup" && !ballots ? "" : ` Voting has already started${ballots ? ` (${ballots} ${ballots === 1 ? "ballot" : "ballots"} cast)` : ""}; votes for removed nominees will no longer count.`;
+    box.append(h("div", { class: "confirm", role: "alert" },
+      h("p", { text: `Remove all ${all.length} nominees and their photos? This can't be undone.${warn}` }),
+      h("div", { class: "actions" },
+        h("button", { type: "button", class: "btn btn-sm btn-danger", disabled: S.busy || null, onclick: removeAllNominees }, `Yes, remove all ${all.length}`),
+        h("button", { type: "button", class: "btn btn-sm", onclick: () => { S.confirmRemoveAll = false; render(); } }, "Cancel"))));
+  }
+  async function removeAllNominees() {
+    if (S.busy) return;
+    const list = store.nominees.slice();
+    S.busy = true; S.confirmRemoveAll = false;
+    let done = 0, failed = 0;
+    try {
+      for (const n of list) {
+        S.removeProgress = `Removing ${done + failed + 1} of ${list.length}…`; renderNomTools();
+        try { await admin("kq_admin_remove_nominee", { p_id: n.id }); done++; }
+        catch (e) { if (e && e.handled) throw e; failed++; }               // wrong PIN: signed out, stop
+      }
+      toast(failed ? `Removed ${done}. ${failed} couldn't be removed; try again.` : `Removed all ${done} nominees.`);
+    } catch (e) { if (!e || !e.handled) toast(errText(e)); }
+    finally { S.busy = false; S.removeProgress = null; window.KQ.refreshAll(); pollTally(); render(); }
   }
 
   function renderDraft() {

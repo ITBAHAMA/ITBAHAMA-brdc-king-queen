@@ -214,6 +214,11 @@ label.btn{cursor:pointer}
 .bulk-col textarea.drop{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold-glow)}
 textarea{font:inherit;font-size:.95rem;letter-spacing:normal;text-transform:none;color:var(--text);background:var(--ink);border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;width:100%;min-width:0;resize:vertical;line-height:1.45}
 textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.nom-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding-top:4px;border-top:1px solid var(--line)}
+.nom-tools:empty{display:none}
+.nom-tools .count{color:var(--muted);font-size:.88rem;padding-top:8px}
+.nom-tools .confirm{flex-basis:100%;display:grid;gap:10px;padding:12px 14px;border:1px solid rgba(232,128,106,.45);border-radius:12px;background:rgba(232,128,106,.06)}
+.nom-tools .confirm p{margin:0;font-size:.92rem}
 .nl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .nl li{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:10px;min-width:0}
 .nl .ph{width:44px;border-radius:8px}
