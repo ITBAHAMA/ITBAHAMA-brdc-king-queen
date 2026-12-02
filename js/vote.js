@@ -14,7 +14,7 @@
     } catch (e) { return make(); }
   })();
 
-  const S = { pick: { king: null, queen: null }, myVote: null, myLoaded: false, busy: false, view: null, returnFocus: null };
+  const S = { pick: { king: null, queen: null }, myVote: null, myLoaded: false, busy: false, view: null, returnFocus: null, tab: null, q: "" };
   // A category counts as voted only while that nominee still exists; if an organizer removes them,
   // the phone may pick again in that category (the server only fills in the missing half).
   const votedFor = key => { const id = S.myVote && S.myVote[key + "_id"]; return id && nomById(id) ? id : null; };
@@ -91,19 +91,53 @@
     sec.append(wrap);
   }
 
+  // Search ignores case and accents ("nina" finds "Niña").
+  const norm = x => (x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const matches = (n, q) => !q || norm(n.name).includes(q);
+  function defaultTab() {
+    if (choiceFor("king") && !choiceFor("queen")) return "queen";
+    return "king";
+  }
+  function renderTabs() {
+    const q = norm(S.q);
+    for (const c of CATS) {
+      const btn = $("#tab-" + c.key);
+      const list = byCat(c.key), shown = q ? list.filter(n => matches(n, q)).length : list.length;
+      const chosen = nomById(choiceFor(c.key));
+      btn.setAttribute("aria-selected", S.tab === c.key ? "true" : "false");
+      btn.replaceChildren(
+        h("b", null, crown(), c.label, h("small", { text: q ? `${shown} found` : String(list.length) })),
+        chosen ? h("span", { class: "ok", text: `✓ ${chosen.name}` }) : h("span", { text: "Not picked yet" }));
+    }
+  }
+  function switchTab(cat, scroll) {
+    S.tab = cat; $("#ballot").dataset.tab = cat; renderTabs();
+    if (scroll) {
+      const top = $("#ballot").getBoundingClientRect().top + window.scrollY - 4;
+      if (window.scrollY > top) window.scrollTo({ top, behavior: REDUCED ? "auto" : "smooth" });
+    }
+  }
+
   function renderBallot() {
-    const sec = $("#ballot"); sec.replaceChildren();
+    const sec = $("#ballot"), cols = $("#ballot-cols"); cols.replaceChildren();
     const st = status();
     if (!store.loaded || st === "revealed" || (!store.settings && store.offline)) { sec.hidden = true; return; }
     sec.hidden = false;
+    if (!S.tab) S.tab = defaultTab();
+    sec.dataset.tab = S.tab;
+    renderTabs();
+    const q = norm(S.q);
     for (const c of CATS) {
       const selectable = canPick(c.key), locked = !!votedFor(c.key);
-      const list = byCat(c.key);
-      const col = h("div", { class: "col" },
+      const all = byCat(c.key), list = all.filter(n => matches(n, q));
+      const col = h("div", { class: "col", "data-cat": c.key },
         h("div", { class: "col-head" },
           h("h2", null, crown(), c.title),
-          h("span", { class: "count", text: `${list.length} ${list.length === 1 ? "nominee" : "nominees"}` })));
-      if (!list.length) col.append(h("div", { class: "empty", text: `${c.label} nominees will appear here.` }));
+          h("span", { class: "count", text: q ? `${list.length} of ${all.length}` : `${all.length} ${all.length === 1 ? "nominee" : "nominees"}` })));
+      if (!all.length) col.append(h("div", { class: "empty", text: `${c.label} nominees will appear here.` }));
+      else if (!list.length) col.append(h("div", { class: "no-match" },
+        h("span", { text: `No ${c.label} nominee matches “${S.q.trim()}”.` }),
+        h("button", { type: "button", class: "btn btn-sm", onclick: clearSearch }, "Clear search")));
       else {
         const grid = h("div", { class: "grid" });
         for (const n of list) {
@@ -125,9 +159,19 @@
         }
         col.append(grid);
       }
-      sec.append(col);
+      cols.append(col);
     }
   }
+  let searchTimer = null;
+  function clearSearch() { $("#nom-search").value = ""; S.q = ""; $("#search-x").hidden = true; renderBallot(); }
+  $("#nom-search").addEventListener("input", e => {
+    $("#search-x").hidden = !e.target.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { S.q = e.target.value; renderBallot(); }, 120);
+  });
+  $("#nom-search").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });   // closes the phone keyboard
+  $("#search-x").addEventListener("click", () => { clearSearch(); $("#nom-search").focus(); });
+  for (const c of CATS) $("#tab-" + c.key).addEventListener("click", () => switchTab(c.key, true));
 
   function renderCastbar() {
     for (const c of CATS) if (S.pick[c.key] && !nomById(S.pick[c.key])) S.pick[c.key] = null;
@@ -231,7 +275,9 @@
         acts.append(h("button", { type: "button", class: "btn btn-gold", onclick: () => {
           S.pick[c.key] = n.id; closeProfile(); render();
           const other = CATS.find(x => x.key !== c.key);
-          toast(S.pick[other.key] ? `${n.name} picked. Tap Cast ballot when you're ready.` : `${n.name} picked for ${c.label}. Now pick a ${other.label}.`);
+          const otherDone = !!choiceFor(other.key);
+          if (!otherDone) { if (S.q) clearSearch(); switchTab(other.key, true); }
+          toast(otherDone ? `${n.name} picked. Tap Cast ballot when you're ready.` : `${n.name} picked for ${c.label}. Now pick a ${other.label}.`);
         } }, crown(), `Pick for ${c.label}`));
       }
     } else {

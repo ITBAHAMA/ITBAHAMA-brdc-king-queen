@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..800;1,6..96,400..700&family=Jost:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/style.css?v=202612021627">
+<link rel="stylesheet" href="css/style.css?v=202612021637">
 </head>
 <body>
 <div class="splash" id="splash" role="status" aria-live="polite" aria-label="Opening the ballot box">
@@ -64,7 +64,20 @@
 
   <div id="notice"></div>
   <section id="results" class="results" hidden></section>
-  <section id="ballot" class="ballot" aria-label="Ballot" hidden></section>
+  <section id="ballot" class="ballot" aria-label="Ballot" hidden data-tab="king">
+    <div class="ballot-tools" id="ballot-tools">
+      <div class="tabs" role="tablist" aria-label="Choose a category">
+        <button type="button" role="tab" class="tab" id="tab-king" data-cat="king" aria-selected="true" aria-controls="ballot-cols"></button>
+        <button type="button" role="tab" class="tab" id="tab-queen" data-cat="queen" aria-selected="false" aria-controls="ballot-cols"></button>
+      </div>
+      <div class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <input type="search" id="nom-search" placeholder="Search a name" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="search" aria-label="Search nominees">
+        <button type="button" class="search-x" id="search-x" aria-label="Clear search" hidden>&times;</button>
+      </div>
+    </div>
+    <div class="ballot-cols" id="ballot-cols"></div>
+  </section>
 </div>
 
 <div class="castbar" id="castbar" hidden>
@@ -112,10 +125,10 @@
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=202612021627"></script>
-<script src="js/common.js?v=202612021627"></script>
-<script src="js/vote.js?v=202612021627"></script>
-<script src="js/dots.js?v=202612021627"></script>
-<script type="module" src="js/crown.js?v=202612021627"></script>
+<script src="js/config.js?v=202612021637"></script>
+<script src="js/common.js?v=202612021637"></script>
+<script src="js/vote.js?v=202612021637"></script>
+<script src="js/dots.js?v=202612021637"></script>
+<script type="module" src="js/crown.js?v=202612021637"></script>
 </body>
 </html>

@@ -14,6 +14,7 @@ Guests don't need an account. The organizer page asks for the **admin PIN**. Ask
 ## How voting works
 
 - **Tap any nominee** to open their profile with a large photo. Swipe or use the arrows to browse the category. While voting is open, **Pick for King/Queen** in the profile adds them to the ballot, then **Cast ballot** at the bottom sends it.
+- **King / Queen tabs and search on phones.** The ballot shows one category at a time with pinned tabs and a search box (ignores accents). After picking a King, it switches to the Queen tab automatically. On wider screens both columns show side by side with the search box.
 - **One vote per phone.** Each browser gets a random device ID on first visit, and the database accepts one ballot per ID. Someone could vote again from a second browser or a private window, so it's meant for a friendly party vote, not a secure election.
 - **Nobody sees the count until the reveal.** Guests only see their own pick. The live count is on the organizer page only.
 - **Everything updates by itself.** Phones check a tiny status call every few seconds (every 3 s while voting is closed and the reveal is coming, 6 s while open) and pause while the phone is locked or the tab is in the background. When an organizer opens voting or reveals winners, every open voter page updates within a few seconds.
