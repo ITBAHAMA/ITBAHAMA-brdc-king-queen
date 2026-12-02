@@ -292,6 +292,40 @@
   }
   $("#bulk-king").addEventListener("input", () => { bulkMsg = ""; renderBulk(); });
   $("#bulk-queen").addEventListener("input", () => { bulkMsg = ""; renderBulk(); });
+
+  // Notepad files: read as UTF-8, or UTF-16 when Notepad saved them as "Unicode" (has a byte-order mark).
+  async function readTextFile(file) {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let enc = "utf-8";
+    if (buf[0] === 0xFF && buf[1] === 0xFE) enc = "utf-16le";
+    else if (buf[0] === 0xFE && buf[1] === 0xFF) enc = "utf-16be";
+    let text = new TextDecoder(enc).decode(buf).replace(/^\uFEFF/, "");
+    if (text.includes("\uFFFD")) text = new TextDecoder("windows-1252").decode(buf);  // older ANSI files (e.g. ñ)
+    return text;
+  }
+  async function loadFileInto(file, box) {
+    if (!file || bulkRunning) return;
+    if (file.size > 512 * 1024) { toast("That file is too big for a name list. Use a .txt file with one name per line."); return; }
+    try {
+      const text = await readTextFile(file);
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (!lines.length) { toast(`${file.name} is empty.`); return; }
+      $(box).value = lines.join("\n");
+      bulkMsg = ""; renderBulk();
+      toast(`Loaded ${lines.length} name${lines.length === 1 ? "" : "s"} from ${file.name}.`);
+    } catch (e) { toast("That file couldn't be read. Save it from Notepad as a .txt file and try again."); }
+  }
+  for (const [input, box] of [["#bulk-king-file", "#bulk-king"], ["#bulk-queen-file", "#bulk-queen"]]) {
+    $(input).addEventListener("change", e => { loadFileInto(e.target.files && e.target.files[0], box); e.target.value = ""; });
+    const ta = $(box);
+    ta.addEventListener("dragover", e => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); ta.classList.add("drop"); } });
+    ta.addEventListener("dragleave", () => ta.classList.remove("drop"));
+    ta.addEventListener("drop", e => {
+      ta.classList.remove("drop");
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) { e.preventDefault(); loadFileInto(f, box); }
+    });
+  }
   $("#bulk-add").addEventListener("click", async () => {
     const { plan } = bulkPlan();
     if (!plan.length || bulkRunning || S.busy) return;

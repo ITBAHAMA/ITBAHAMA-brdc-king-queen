@@ -209,6 +209,9 @@ label.btn{cursor:pointer}
 .bulk summary{cursor:pointer;font-weight:600;color:var(--text);list-style-position:inside}
 .bulk summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:6px}
 .bulk .sub{margin:0}
+.bulk-col{display:grid;gap:8px;align-content:start;min-width:0;position:relative}
+.bulk-col .btn{justify-self:start}
+.bulk-col textarea.drop{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold-glow)}
 textarea{font:inherit;font-size:.95rem;letter-spacing:normal;text-transform:none;color:var(--text);background:var(--ink);border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;width:100%;min-width:0;resize:vertical;line-height:1.45}
 textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .nl{list-style:none;margin:0;padding:0;display:grid;gap:8px}

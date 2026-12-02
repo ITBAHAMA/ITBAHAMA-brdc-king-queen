@@ -23,7 +23,7 @@ Guests don't need an account. The organizer page asks for the **admin PIN**. Ask
 
 1. Unlock with the admin PIN.
 2. **Nominees:** enter the name and pick King or Queen. **Take photo** opens the phone camera; the photo is resized and saved with the nominee. Use **Retake** or **Add photo** on an existing nominee to change it.
-   - **Add many at once:** paste a list of Kings and a list of Queens (one name per line). Names already on the list are skipped; any that fail stay in the boxes to retry.
+   - **Add many at once:** paste a list of Kings and a list of Queens (one name per line), or upload a Notepad .txt file into each box (button or drag-and-drop; plain and "Unicode" Notepad files both work). Names already on the list are skipped; any that fail stay in the boxes to retry.
 3. **Open voting** (needs at least one King and one Queen).
 4. **Present on screen** shows a full-screen projector view with the number of ballots cast.
 5. **Close voting**, then **Reveal winners**. Ties are shown as ties.

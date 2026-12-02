@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..800;1,6..96,400..700&family=Jost:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/style.css?v=202612021540">
+<link rel="stylesheet" href="css/style.css?v=202612021558">
 </head>
 <body>
 <div class="page">
@@ -72,10 +72,20 @@
           </form>
           <details class="bulk" id="bulk">
             <summary>Add many at once</summary>
-            <p class="sub">Paste one name per line. Names already on the list are skipped.</p>
+            <p class="sub">Paste one name per line, or upload a Notepad (.txt) file with one name per line. Names already on the list are skipped.</p>
             <div class="form-grid">
-              <label class="f">Kings<textarea id="bulk-king" rows="8" spellcheck="false" placeholder="Juan dela Cruz&#10;Pedro Santos"></textarea></label>
-              <label class="f">Queens<textarea id="bulk-queen" rows="8" spellcheck="false" placeholder="Maria Clara&#10;Ana Reyes"></textarea></label>
+              <div class="bulk-col">
+                <label class="f" for="bulk-king">Kings</label>
+                <textarea id="bulk-king" rows="8" spellcheck="false" placeholder="Juan dela Cruz&#10;Pedro Santos"></textarea>
+                <input type="file" id="bulk-king-file" class="vh" accept=".txt,.csv,text/plain">
+                <label class="btn btn-sm" for="bulk-king-file">Upload .txt for Kings</label>
+              </div>
+              <div class="bulk-col">
+                <label class="f" for="bulk-queen">Queens</label>
+                <textarea id="bulk-queen" rows="8" spellcheck="false" placeholder="Maria Clara&#10;Ana Reyes"></textarea>
+                <input type="file" id="bulk-queen-file" class="vh" accept=".txt,.csv,text/plain">
+                <label class="btn btn-sm" for="bulk-queen-file">Upload .txt for Queens</label>
+              </div>
             </div>
             <div class="actions" style="align-items:center">
               <button class="btn btn-green" id="bulk-add" type="button" disabled>Add nominees</button>
@@ -121,8 +131,8 @@
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=202612021540"></script>
-<script src="js/common.js?v=202612021540"></script>
-<script src="js/admin.js?v=202612021540"></script>
+<script src="js/config.js?v=202612021558"></script>
+<script src="js/common.js?v=202612021558"></script>
+<script src="js/admin.js?v=202612021558"></script>
 </body>
 </html>
