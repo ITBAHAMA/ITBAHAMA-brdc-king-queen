@@ -25,7 +25,7 @@ Guests don't need an account. The organizer page asks for the **admin PIN**. Ask
 2. **Nominees:** enter the name and pick King or Queen. **Take photo** opens the phone camera; the photo is resized and saved with the nominee. Use **Retake** or **Add photo** on an existing nominee to change it.
    - **Add many at once:** paste a list of Kings and a list of Queens (one name per line), or upload a Notepad .txt file into each box (button or drag-and-drop; plain and "Unicode" Notepad files both work). Names already on the list are skipped; any that fail stay in the boxes to retry.
 3. **Open voting** (needs at least one King and one Queen).
-4. **Present on screen** shows a full-screen projector view with the number of ballots cast.
+4. **Present on screen** opens the full-screen projector view with glowing particles. Its control bar (move the mouse to show it; it hides itself) steps through **Open voting → Close voting → Reveal winners**, each needing a second tap to confirm. **Reveal winners** plays the reveal: a build-up line, then the King and the Queen unveiled one after the other with a gold flash, light rays, a falling crown and spark bursts, ending in falling gold glitter. **Replay reveal** plays it again.
 5. **Close voting**, then **Reveal winners**. Ties are shown as ties.
 6. **Reset all ballots** clears test votes before the party (nominees stay).
 7. **Change PIN** under Admin PIN. Other organizers are asked for the new PIN on their next action.
@@ -45,6 +45,7 @@ After 10 wrong PINs within 5 minutes from the same connection, that connection i
 | `js/dots.js` | 60–80 floating dots behind the voter page hero: far dots small and slow, near dots bigger and faster, wrapping at the top. Plain 2D canvas, site colours, pauses when hidden, still frame with reduced motion |
 | `js/crown.js` | Three.js faceted glass crown in the voter page hero (green-tinted, light-splitting, slowly turning) |
 | `js/admin.js` | Organizer page logic |
+| `js/stage-fx.js` | Projector particles, spark bursts, light ring and glitter (2D canvas) |
 | `assets/` | BAHAMA logo |
 | `supabase/*.sql` | Database tables and functions, exactly as applied (01 → 02 → 03) |
 | `claude-artifact/` | Earlier claude.ai version of the page, kept for reference |

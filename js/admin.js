@@ -58,7 +58,7 @@
   // ---------- render ----------
   function render() {
     const st = status();
-    if (S.lastStatus && S.lastStatus !== "revealed" && st === "revealed") S.animate = true;
+    if (S.lastStatus && S.lastStatus !== "revealed" && st === "revealed" && !STG.playing) S.animate = true;
     S.lastStatus = st;
     $("#pill").dataset.s = st;
     $("#pill-t").textContent = store.loaded ? STATUS_LABEL[st] : "Loading";
@@ -191,39 +191,196 @@
     try { document.fullscreenElement && document.exitFullscreen().catch(() => {}); } catch (e) {}
     if (!silent) render();
   }
+  // Projector view: persistent layers (particles, flash, content, control bar) so the 3-second
+  // refresh never restarts an animation. Content is redrawn only when what it shows changes.
+  const STG = { built: false, key: "", confirm: null, confirmTimer: null, playing: false, idleTimer: null };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const REDUCED_FX = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const FX = () => window.KQFX || null;
+  const setStatusFn = st => () => admin("kq_admin_set_status", { p_status: st }).then(() => window.KQ.queue());
+  const revealFn = () => admin("kq_admin_reveal").then(() => { window.KQ.queue(); playReveal(); });
+
+  function buildStage() {
+    const stg = $("#stage");
+    stg.replaceChildren(
+      h("canvas", { class: "stage-fx", id: "stage-fx", "aria-hidden": "true" }),
+      h("div", { class: "stage-flash", id: "stage-flash", "aria-hidden": "true" }),
+      h("div", { class: "stage-content", id: "stage-content", "aria-live": "polite" }),
+      h("div", { class: "stage-bar", id: "stage-bar", role: "toolbar", "aria-label": "Voting controls" }),
+      h("button", { type: "button", class: "btn btn-sm stage-x", onclick: () => closeStage() }, "Exit")
+    );
+    if (FX()) FX().attach($("#stage-fx"));
+    // Controls show when the mouse moves and fade out after a few quiet seconds, so the projector looks clean.
+    const wake = () => {
+      stg.classList.remove("idle"); clearTimeout(STG.idleTimer);
+      STG.idleTimer = setTimeout(() => { if (!STG.confirm) stg.classList.add("idle"); }, 3500);
+    };
+    for (const ev of ["mousemove", "pointerdown", "keydown", "touchstart"]) stg.addEventListener(ev, wake, { passive: true });
+    STG.wake = wake; STG.built = true;
+  }
+
+  function stageHead() {
+    return [h("img", { class: "logo", src: "assets/logo.jpg", alt: "Bahama Realty and Development Corporation" }),
+            h("div", { class: "eyebrow", text: eventName() })];
+  }
+  function stageKey(st) {
+    let k = st + "|" + eventName();
+    if (st === "revealed" && store.results) {
+      k += "|" + CATS.map(c => winners(store.results[c.key]).map(w => w.id + ":" + w.votes + ":" + (nomById(w.id) && nomById(w.id).photo ? "p" : "")).join(",")).join("/");
+    }
+    return k;
+  }
+  function plural(n, one, many) { return n === 1 ? one : many; }
+
+  function winnerCard(c, pending) {
+    const ws = winners(store.results && store.results[c.key]);
+    const card = h("div", { class: "wc" + (pending ? " pending" : "") + (ws.length ? "" : " none"), "data-cat": c.key });
+    const pic = ws.length ? photo(nomById(ws[0].id) || ws[0]) : h("div", { class: "ph" }, h("span", { class: "mono", text: "–" }));
+    const frame = h("div", { class: "wc-frame" }, h("div", { class: "wc-rays", "aria-hidden": "true" }), pic, h("div", { class: "wc-crown", "aria-hidden": "true" }, crown()));
+    const name = h("div", { class: "wc-name" });
+    let i = 0;
+    const full = ws.length ? ws.map(x => x.name).join(" & ") : "No votes";
+    full.split(" ").forEach((word, wi) => {
+      if (wi) name.append(" ");
+      const wEl = h("span", { class: "word" });
+      for (const ch of word) wEl.append(h("span", { class: "ch", style: `--i:${i++}`, text: ch }));
+      name.append(wEl);
+    });
+    card.append(frame, h("div", { class: "wc-title" }, crown(), c.title), name);
+    if (ws.length > 1) card.append(h("div", { class: "wc-tie", text: `${ws.length}-way tie` }));
+    if (ws.length) card.append(h("div", { class: "wc-votes", text: `${ws[0].votes} ${plural(ws[0].votes, "vote", "votes")}` }));
+    return card;
+  }
+
+  function drawStageContent(st) {
+    const box = $("#stage-content");
+    box.className = "stage-content st-" + st;
+    const n = S.tally ? S.tally.total : null;
+    if (st === "revealed" && store.results) {
+      box.replaceChildren(...stageHead(), h("h2", { class: "final-h", text: "Your King & Queen" }),
+        h("div", { class: "stage-w" }, CATS.map(c => winnerCard(c, false))));
+    } else if (st === "open") {
+      box.replaceChildren(...stageHead(), h("h2", { text: "Voting is open" }),
+        h("div", { class: "big", id: "stage-count", text: n == null ? "–" : n }),
+        h("p", { class: "lede", id: "stage-count-label", text: `${plural(n, "ballot", "ballots")} cast so far` }),
+        h("p", { class: "lede", text: "Scan the QR code or open the voter link on your phone to vote." }));
+    } else if (st === "closed") {
+      box.replaceChildren(...stageHead(), h("h2", { text: "The ballots are in" }),
+        h("div", { class: "big", id: "stage-count", text: n == null ? "–" : n }),
+        h("p", { class: "lede", id: "stage-count-label", text: `${plural(n, "ballot", "ballots")} counted. Who will wear the crowns?` }));
+    } else {
+      box.replaceChildren(...stageHead(), h("h2", { text: "Who wears the crown?" }),
+        h("p", { class: "lede", text: "Voting for King and Queen of the Night opens soon." }));
+    }
+  }
+
+  function renderStageBar() {
+    const bar = $("#stage-bar"); if (!bar) return;
+    const st = status(), ready = byCat("king").length > 0 && byCat("queen").length > 0;
+    const busy = S.busy || STG.playing;
+    // Two taps for anything that changes the vote, so a stray click on the projector laptop can't.
+    const step = (id, label, confirmText, cls, fn, disabled) => {
+      const armed = STG.confirm === id;
+      return h("button", {
+        type: "button", class: "btn " + (armed ? "btn-gold armed" : cls), disabled: busy || disabled ? true : null,
+        onclick: () => {
+          if (!armed) {
+            STG.confirm = id; clearTimeout(STG.confirmTimer);
+            STG.confirmTimer = setTimeout(() => { STG.confirm = null; renderStageBar(); STG.wake && STG.wake(); }, 4000);
+            renderStageBar(); return;
+          }
+          STG.confirm = null; clearTimeout(STG.confirmTimer); act(fn);
+        }
+      }, armed ? confirmText : label);
+    };
+    const n = S.tally ? S.tally.total : 0;
+    // Rebuild only when something on the bar changes, so a click never lands on a button being replaced.
+    const sig = [st, ready, busy, STG.confirm, STG.playing, n].join("|");
+    if (bar.dataset.sig === sig) return;
+    bar.dataset.sig = sig;
+    const chip = h("span", { class: "stage-chip", "data-s": st }, h("i"), STATUS_LABEL[st] + (st === "open" || st === "closed" ? ` · ${n} ${plural(n, "ballot", "ballots")}` : ""));
+    const kids = [chip];
+    if (st === "setup") {
+      kids.push(step("open", "Open voting", "Tap again to open voting", "btn-green", setStatusFn("open"), !ready));
+      if (!ready) kids.push(h("span", { class: "stage-hint", text: "Add a King and a Queen first" }));
+    } else if (st === "open") {
+      kids.push(step("close", "Close voting", "Tap again to close voting", "btn-gold", setStatusFn("closed")));
+    } else if (st === "closed") {
+      kids.push(step("reveal", "Reveal winners", "Tap again to reveal", "btn-reveal", revealFn));
+      kids.push(step("reopen", "Reopen voting", "Tap again to reopen", "", setStatusFn("open")));
+    } else if (st === "revealed") {
+      kids.push(h("button", { type: "button", class: "btn btn-reveal", disabled: busy || null, onclick: () => playReveal() }, "Replay reveal"));
+      kids.push(step("hide", "Hide results", "Tap again to hide results", "", setStatusFn("closed")));
+    }
+    if (STG.playing) kids.push(h("span", { class: "stage-hint", text: "Revealing…" }));
+    bar.replaceChildren(...kids);
+  }
+
   function renderStage() {
     const stg = $("#stage");
     const on = location.hash === "#stage" && !!S.pin;
     stg.hidden = !on;
     document.body.classList.toggle("staging", on);
-    if (!on) return;
+    if (!on) { if (FX()) FX().stop(); STG.key = ""; return; }
+    if (!STG.built) buildStage();
+    if (FX()) FX().start();
+    renderStageBar();
     const st = status();
-    stg.replaceChildren();
-    stg.classList.toggle("anim", S.animate);
-    stg.append(h("button", { type: "button", class: "btn btn-sm stage-x", onclick: () => closeStage() }, "Exit"));
-    stg.append(h("img", { class: "logo", src: "assets/logo.jpg", alt: "Bahama Realty and Development Corporation" }));
-    stg.append(h("div", { class: "eyebrow", text: eventName() }));
-    const count = S.tally ? S.tally.total : 0;
-    if (st === "revealed" && store.results) {
-      stg.append(h("h2", { text: "Your King & Queen" }));
-      const w = h("div", { class: "stage-w" });
-      for (const c of CATS) {
-        const ws = winners(store.results[c.key]);
-        w.append(h("div", { class: "sw" }, ws.length ? photo(nomById(ws[0].id) || ws[0]) : null,
-          h("div", { class: "t" }, crown(), c.title),
-          h("div", { class: "n", text: ws.length ? ws.map(x => x.name).join(" & ") : "No votes" }),
-          ws.length ? h("div", { class: "u", text: ws.map(x => x.unit).filter(Boolean).join(" · ") }) : null));
-      }
-      stg.append(w);
-    } else if (st === "open") {
-      stg.append(h("h2", { text: "Voting is open" }), h("div", { class: "big", text: count }), h("p", { class: "lede", text: "ballots cast so far" }),
-        h("p", { class: "lede", text: "Scan the QR code or open the voter link on your phone to vote." }));
-    } else if (st === "closed") {
-      stg.append(h("h2", { text: "The ballots are in" }), h("div", { class: "big", text: count }), h("p", { class: "lede", text: `${count === 1 ? "ballot" : "ballots"} counted. Who will wear the crowns?` }));
-    } else {
-      stg.append(h("h2", { text: "Who wears the crown?" }), h("p", { class: "lede", text: "Voting for King and Queen of the Night opens soon." }));
+    if (S.animate && st === "revealed" && !STG.playing) { S.animate = false; playReveal(); return; }
+    if (STG.playing) return;                               // the reveal sequence owns the screen while it plays
+    const key = stageKey(st);
+    if (key !== STG.key) { STG.key = key; drawStageContent(st); STG.wake && STG.wake(); }
+    const big = $("#stage-count"), n = S.tally ? S.tally.total : null;
+    if (big && n != null && big.textContent !== String(n)) {
+      big.textContent = n; big.classList.remove("bump"); void big.offsetWidth; big.classList.add("bump");
+      const lbl = $("#stage-count-label");
+      if (lbl) lbl.textContent = st === "open" ? `${plural(n, "ballot", "ballots")} cast so far` : `${plural(n, "ballot", "ballots")} counted. Who will wear the crowns?`;
     }
-    if (S.animate) setTimeout(() => { S.animate = false; }, 1600);
+    if (FX()) FX().celebrate(st === "revealed");
+  }
+
+  // The reveal: build-up line, then King and Queen unveiled one after the other, then gold glitter.
+  async function playReveal() {
+    if (STG.playing || location.hash !== "#stage") return;
+    STG.playing = true; S.animate = false; renderStageBar();
+    $("#stage").classList.add("playing");
+    const box = $("#stage-content"), fx = FX();
+    if (fx) { fx.celebrate(false); fx.intensity(2.8); }
+    box.className = "stage-content st-reveal";
+    box.replaceChildren(...stageHead(), h("h2", { class: "intro", text: "And the crowns go to…" }));
+    await wait(REDUCED_FX ? 700 : 2700);
+    for (let i = 0; i < 40 && !store.results; i++) await wait(200);   // results may still be on their way
+    if (!store.results || location.hash !== "#stage") { STG.playing = false; STG.key = ""; $("#stage").classList.remove("playing"); if (fx) fx.intensity(1); render(); return; }
+    if (fx) fx.intensity(1.1);
+    const row = h("div", { class: "stage-w" }, CATS.map(c => winnerCard(c, true)));
+    const head = h("h2", { class: "final-h pending", text: "Your King & Queen" });
+    box.className = "stage-content st-revealed";
+    box.replaceChildren(...stageHead(), head, row);
+    for (const c of CATS) {
+      await wait(REDUCED_FX ? 150 : 450);
+      unveil(row.querySelector(`[data-cat="${c.key}"]`));
+      await wait(REDUCED_FX ? 450 : 2700);
+    }
+    head.classList.remove("pending");
+    if (fx) fx.celebrate(true);
+    STG.playing = false; STG.key = stageKey(status());
+    $("#stage").classList.remove("playing");
+    renderStageBar(); STG.wake && STG.wake();
+  }
+  function unveil(card) {
+    if (!card) return;
+    card.classList.remove("pending"); card.classList.add("unveil");
+    if (REDUCED_FX || card.classList.contains("none")) return;
+    const fx = FX(), r = card.querySelector(".wc-frame").getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const fl = $("#stage-flash");
+    fl.style.setProperty("--fx", x + "px"); fl.style.setProperty("--fy", y + "px");
+    fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go");
+    if (fx) {
+      fx.shockwave(x, y);
+      fx.burst(x, y, { count: 170 });
+      setTimeout(() => fx.burst(x, r.top + r.height * 0.06, { count: 80, power: 0.6 }), 850);   // as the crown lands
+    }
   }
 
   // ---------- wiring ----------
