@@ -89,7 +89,11 @@
     invalid: "That didn't go through. Refresh the page and try again.",
     already_voted: "This device has already voted.",
     need_nominees: "Add at least one King and one Queen nominee first.",
-    short_pin: "Use at least 6 characters for the new PIN."
+    short_pin: "Use at least 6 characters for the new PIN.",
+    comments_off: "The organizers have turned comments off.",
+    empty: "Write something first.",
+    too_long: "Keep it to 200 characters.",
+    slow_down: "One moment, then try again."
   };
   function errText(e) {
     if (e && typeof e === "object" && e.error && ERRORS[e.error]) return ERRORS[e.error];

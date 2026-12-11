@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..800;1,6..96,400..700&family=Jost:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="css/style.css?v=202612021637">
+<link rel="stylesheet" href="css/style.css?v=202612110305">
 </head>
 <body>
 <div class="splash" id="splash" role="status" aria-live="polite" aria-label="Opening the ballot box">
@@ -98,6 +98,25 @@
       <h3 class="profile-name" id="pf-name"></h3>
       <div class="profile-meta" id="pf-meta"></div>
       <div class="actions" id="pf-actions"></div>
+      <section class="cm" id="pf-comments" aria-labelledby="cm-title">
+        <div class="cm-head"><h4 id="cm-title">Comments</h4><span class="muted" id="cm-count"></span></div>
+        <div id="cm-mine"></div>
+        <form class="cm-form" id="cm-form" hidden autocomplete="off">
+          <label class="vh" for="cm-body">Your comment</label>
+          <textarea id="cm-body" rows="2" maxlength="200" placeholder="Say something nice…" required></textarea>
+          <div class="cm-row">
+            <label class="vh" for="cm-name">Your name (optional)</label>
+            <input type="text" id="cm-name" maxlength="30" placeholder="Your name (optional)">
+            <span class="cm-left" id="cm-left" aria-live="polite">200</span>
+          </div>
+          <div class="cm-row">
+            <button type="button" class="btn btn-sm" id="cm-cancel" hidden>Cancel</button>
+            <button type="submit" class="btn btn-sm btn-gold" id="cm-post">Post comment</button>
+          </div>
+        </form>
+        <p class="cm-note muted" id="cm-note" hidden></p>
+        <ul class="cm-list" id="cm-list"></ul>
+      </section>
     </div>
   </div>
 </div>
@@ -125,10 +144,10 @@
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=202612021637"></script>
-<script src="js/common.js?v=202612021637"></script>
-<script src="js/vote.js?v=202612021637"></script>
-<script src="js/dots.js?v=202612021637"></script>
-<script type="module" src="js/crown.js?v=202612021637"></script>
+<script src="js/config.js?v=202612110305"></script>
+<script src="js/common.js?v=202612110305"></script>
+<script src="js/vote.js?v=202612110305"></script>
+<script src="js/dots.js?v=202612110305"></script>
+<script type="module" src="js/crown.js?v=202612110305"></script>
 </body>
 </html>

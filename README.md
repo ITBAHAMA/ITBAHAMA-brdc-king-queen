@@ -15,6 +15,7 @@ Guests don't need an account. The organizer page asks for the **admin PIN**. Ask
 
 - **Tap any nominee** to open their profile with a large photo. Swipe or use the arrows to browse the category. While voting is open, **Pick for King/Queen** in the profile adds them to the ballot, then **Cast ballot** at the bottom sends it.
 - **King / Queen tabs and search on phones.** The ballot shows one category at a time with pinned tabs and a search box (ignores accents). After picking a King, it switches to the Queen tab automatically. On wider screens both columns show side by side with the search box.
+- **Comments.** Below the Pick button in each profile, guests can leave a short comment (up to 200 characters, name optional). Each phone gets one comment per nominee and can edit or delete it. Cards show a speech-bubble count, and comment lists refresh every 10 s while a profile is open.
 - **One vote per phone.** Each browser gets a random device ID on first visit, and the database accepts one ballot per ID. Someone could vote again from a second browser or a private window, so it's meant for a friendly party vote, not a secure election.
 - **Nobody sees the count until the reveal.** Guests only see their own pick. The live count is on the organizer page only.
 - **Everything updates by itself.** Phones check a tiny status call every few seconds (every 3 s while voting is closed and the reveal is coming, 6 s while open) and pause while the phone is locked or the tab is in the background. When an organizer opens voting or reveals winners, every open voter page updates within a few seconds.
@@ -29,8 +30,9 @@ Guests don't need an account. The organizer page asks for the **admin PIN**. Ask
 3. **Open voting** (needs at least one King and one Queen).
 4. **Present on screen** opens the full-screen projector view with glowing particles. Its control bar (move the mouse to show it; it hides itself) steps through **Open voting → Close voting → Reveal winners**, each needing a second tap to confirm. **Reveal winners** plays the reveal: a build-up line, then the King and the Queen unveiled one after the other with a gold flash, light rays, a falling crown and spark bursts, ending in falling gold glitter. **Replay reveal** plays it again.
 5. **Close voting**, then **Reveal winners**. Ties are shown as ties.
-6. **Reset all ballots** clears test votes before the party (nominees stay).
-7. **Change PIN** under Admin PIN. Other organizers are asked for the new PIN on their next action.
+6. **Guest comments** lists the newest comments. **Remove** deletes one, **Delete all comments** clears them, and **Turn comments off** stops new posts (guests can still read).
+7. **Reset all ballots** clears test votes before the party (nominees stay).
+8. **Change PIN** under Admin PIN. Other organizers are asked for the new PIN on their next action.
 
 After 10 wrong PINs within 5 minutes from the same connection, that connection is blocked for 5 minutes. Other organizers on other connections are not affected. If 300 wrong PINs arrive from anywhere within 5 minutes, unlocking pauses for everyone until it slows down.
 
@@ -49,7 +51,7 @@ After 10 wrong PINs within 5 minutes from the same connection, that connection i
 | `js/admin.js` | Organizer page logic |
 | `js/stage-fx.js` | Projector particles, spark bursts, light ring and glitter (2D canvas) |
 | `assets/` | BAHAMA logo |
-| `supabase/*.sql` | Database tables and functions, exactly as applied (01 → 02 → 03) |
+| `supabase/*.sql` | Database tables and functions, exactly as applied (01 → 02 → 03 → 04) |
 | `claude-artifact/` | Earlier claude.ai version of the page, kept for reference |
 
 ## Backend
@@ -63,6 +65,7 @@ Data lives in Supabase, in tables prefixed `kq_` inside an existing project. The
 | `kq_votes` | One row per device | nothing (only via `kq_cast_vote` / `kq_my_vote`) |
 | `kq_results` | Tallies, written at the reveal | read |
 | `kq_admin` | Hashed admin PIN | nothing |
+| `kq_comments` | Guest comments, one per phone per nominee | nothing (only via `kq_comment_counts`, `kq_comments_for`, `kq_comment`, `kq_uncomment`) |
 
 Every write goes through a database function. Organizer functions (`kq_admin_*`) check the PIN inside the database, so the anon key in `js/config.js` is safe to publish: on its own it can only read nominees, status and revealed results, and cast a vote while voting is open.
 
@@ -84,3 +87,5 @@ triple-tapping Cast ballot sends one vote; casting offline keeps the picks; memo
 Fixed as a result: photos are no longer re-downloaded on every refresh, the site no longer uses the
 Realtime connections that the Boom Carwash app shares, wrong-PIN lockout is per connection, and a ballot
 that loses a nominee (organizer removed them) can be completed again instead of being stuck.
+
+Comments are rate-limited in the database: one write per phone every 3 seconds and at most 2,000 comment writes per 5 minutes overall. Other phones never receive device IDs. Removing a nominee also removes their comments.

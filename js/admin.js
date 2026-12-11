@@ -5,7 +5,7 @@
 
   const S = {
     pin: null, busy: false, tally: null, draft: { src: null, working: false },
-    rowWorking: null, pendingRemove: null, confirmReset: false, confirmRemoveAll: false, removeProgress: null, lastStatus: null, animate: false
+    rowWorking: null, pendingRemove: null, cm: null, cmDel: null, cmClear: false, confirmReset: false, confirmRemoveAll: false, removeProgress: null, lastStatus: null, animate: false
   };
   const savePin = p => { try { p ? sessionStorage.setItem("kq_pin", p) : sessionStorage.removeItem("kq_pin"); } catch (e) {} };
   const loadPin = () => { try { return sessionStorage.getItem("kq_pin"); } catch (e) { return null; } };
@@ -18,7 +18,7 @@
     showDesk();
   }
   function lock(msg) {
-    S.pin = null; savePin(null); S.tally = null;
+    S.pin = null; savePin(null); S.tally = null; S.cm = null;
     $("#desk").hidden = true; $("#login").hidden = false; $("#lock-btn").hidden = true;
     closeStage(true);
     if (msg) { $("#login-err").textContent = msg; $("#login-err").hidden = false; }
@@ -27,7 +27,7 @@
   function showDesk() {
     $("#login").hidden = true; $("#desk").hidden = false; $("#lock-btn").hidden = false;
     $("#login-err").hidden = true;
-    pollTally(); render();
+    pollTally(); pollComments(); render();
   }
   // Every admin call: PIN attached, wrong/locked PIN signs out.
   async function admin(name, args) {
@@ -53,6 +53,61 @@
       try { S.tally = await admin("kq_admin_tally"); render(); } catch (e) { /* retry next tick */ }
     }
     tallyTimer = setTimeout(pollTally, 4000);
+  }
+
+  // ---------- guest comments ----------
+  let cmTimer = null;
+  async function pollComments() {
+    clearTimeout(cmTimer);
+    if (!S.pin) return;
+    if (!document.hidden) {
+      try { S.cm = await admin("kq_admin_comments"); renderComments(); }
+      catch (e) {
+        const missing = e && (e.code === "PGRST202" || /could not find the function/i.test(String(e.message || "")));
+        if (missing) { S.cm = { missing: true }; renderComments(); }
+      }
+    }
+    cmTimer = setTimeout(pollComments, 12000);
+  }
+  const cmAct = (fn, okMsg) => act(async () => { await fn(); await pollComments(); }, okMsg);
+  function renderComments() {
+    const box = $("#cm-box"); if (!box) return;
+    box.replaceChildren(h("h2", { text: "Guest comments" }));
+    const d = S.cm;
+    if (!d) { box.append(h("p", { class: "sub", text: "Loading…" })); return; }
+    if (d.missing) { box.append(h("p", { class: "sub", text: "Comments aren't set up in the database yet. Run supabase/04_kq_comments.sql once in the Supabase SQL editor." })); return; }
+    const total = Number(d.total) || 0, items = Array.isArray(d.items) ? d.items : [];
+    box.append(h("p", { class: "sub", text: `${total} ${total === 1 ? "comment" : "comments"} from guests. Each phone can leave one comment per nominee. Delete anything that shouldn't be there.` }));
+    const acts = h("div", { class: "actions" },
+      h("button", { type: "button", class: "btn btn-sm", disabled: S.busy || null,
+        onclick: () => cmAct(() => admin("kq_admin_set_comments", { p_on: !d.on }), d.on ? "Comments turned off." : "Comments turned on.") },
+        d.on ? "Turn comments off" : "Turn comments on"));
+    if (total) {
+      if (!S.cmClear) acts.append(h("button", { type: "button", class: "btn btn-sm btn-danger", disabled: S.busy || null, onclick: () => { S.cmClear = true; renderComments(); } }, "Delete all comments"));
+      else acts.append(
+        h("button", { type: "button", class: "btn btn-sm btn-danger", disabled: S.busy || null,
+          onclick: () => cmAct(async () => { const r = await admin("kq_admin_clear_comments"); S.cmClear = false; toast(`Deleted ${r.deleted} ${r.deleted === 1 ? "comment" : "comments"}.`); }) },
+          `Delete ${total} ${total === 1 ? "comment" : "comments"}`),
+        h("button", { type: "button", class: "btn btn-sm", onclick: () => { S.cmClear = false; renderComments(); } }, "Cancel"));
+    }
+    box.append(h("p", { class: "muted", style: "margin:0;font-size:.88rem", text: d.on ? "Comments are on: guests can post." : "Comments are off: guests can read but not post." }), acts);
+    if (!items.length) return;
+    const ul = h("ul", { class: "cm-admin" });
+    for (const x of items) {
+      const c = CATS.find(k => k.key === x.category);
+      const confirm = S.cmDel === x.id;
+      ul.append(h("li", { class: "cm-item" },
+        h("div", null,
+          h("small", { text: `On ${x.nominee}${c ? " (" + c.label + ")" : ""} · ${x.author || "Guest"} · ${new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` }),
+          h("p", { text: x.body })),
+        h("div", { class: "actions" },
+          confirm
+            ? h("button", { type: "button", class: "btn btn-sm btn-danger", disabled: S.busy || null,
+                onclick: () => cmAct(async () => { await admin("kq_admin_delete_comment", { p_id: x.id }); S.cmDel = null; }, "Comment deleted.") }, "Delete")
+            : h("button", { type: "button", class: "btn btn-sm", "aria-label": `Remove comment by ${x.author || "Guest"} on ${x.nominee}`, onclick: () => { S.cmDel = x.id; renderComments(); } }, "Remove"),
+          confirm ? h("button", { type: "button", class: "btn btn-sm", onclick: () => { S.cmDel = null; renderComments(); } }, "Keep") : null)));
+    }
+    box.append(ul);
   }
 
   // ---------- render ----------
@@ -134,6 +189,7 @@
 
     renderDraft();
     renderBulk();
+    renderComments();
     const ev = $("#ev-name"); if (document.activeElement !== ev) ev.value = eventName();
 
     // reset
@@ -564,7 +620,7 @@
 
   document.addEventListener("keydown", e => { if (e.key === "Escape" && location.hash === "#stage") closeStage(); });
   window.addEventListener("hashchange", render);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.pin) pollTally(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.pin) { pollTally(); pollComments(); } });
 
   window.KQ.onChange(render);
   render();

@@ -150,9 +150,11 @@
             "data-id": n.id
           }, ph, h("div", { class: "nom-name", text: n.name }), n.unit ? h("div", { class: "unit", text: n.unit }) : null);
           if (chosen) card.append(h("span", { class: "seal" }, crown(), locked ? "Your vote" : "Your pick"));
+          const nc = CM.counts[n.id] || 0;
+          if (nc) card.append(commentBadge(nc));
           card.append(h("button", {
             type: "button", class: "nom-hit", "aria-haspopup": "dialog",
-            "aria-label": `${n.name}, ${c.label} nominee${chosen ? (locked ? ", your vote" : ", your pick") : ""}. Open profile`,
+            "aria-label": `${n.name}, ${c.label} nominee${chosen ? (locked ? ", your vote" : ", your pick") : ""}${nc ? `, ${nc} ${nc === 1 ? "comment" : "comments"}` : ""}. Open profile`,
             onclick: e => openProfile(n.id, e.currentTarget)
           }));
           grid.append(card);
@@ -236,7 +238,7 @@
   }
   function closeProfile() {
     if ($("#profile").hidden) return;
-    $("#profile").hidden = true; S.view = null;
+    $("#profile").hidden = true; S.view = null; CM.id = null; clearTimeout(CM.timer);
     const id = S.returnFocus && S.returnFocus.closest ? (S.returnFocus.closest(".nom") || {}).dataset : null;
     const back = id && id.id ? document.querySelector(`.nom[data-id="${id.id}"] .nom-hit`) : null;
     if (back) back.focus();
@@ -264,6 +266,7 @@
     $("#pf-meta").textContent = list.length > 1 ? `${i + 1} of ${list.length} ${c.label} nominees` : "";
     $("#pf-prev").disabled = i <= 0;
     $("#pf-next").disabled = i >= list.length - 1;
+    if (CM.id !== n.id) showComments(n.id);
 
     const acts = $("#pf-actions"); acts.replaceChildren();
     if (selectable) {
@@ -296,7 +299,9 @@
   $("#profile").addEventListener("click", e => { if (e.target === e.currentTarget) closeProfile(); });
   document.addEventListener("keydown", e => {
     if ($("#profile").hidden) return;
-    if (e.key === "Escape") closeProfile();
+    const typing = /^(INPUT|TEXTAREA)$/.test((e.target || {}).tagName || "");
+    if (e.key === "Escape") { if (typing && e.target.value) e.target.blur(); else closeProfile(); }
+    else if (typing) return;
     else if (e.key === "ArrowLeft") step(-1);
     else if (e.key === "ArrowRight") step(1);
   });
@@ -311,6 +316,131 @@
       if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
     }, { passive: true });
   })();
+
+  // ---------- comments ----------
+  // One comment per phone per nominee; posting again replaces it. Counts are polled lightly (only {crev} when unchanged).
+  const CM = { missing: false, counts: {}, crev: null, on: true, id: null, data: null, editing: false, busy: false, timer: null, countTimer: null };
+  const BUBBLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9.5L5 21.5V18H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg>';
+  const svg = src => { const t = document.createElement("template"); t.innerHTML = src; return t.content.firstChild; };
+  function commentBadge(n) { return h("span", { class: "cbadge", "aria-hidden": "true" }, svg(BUBBLE), n > 99 ? "99+" : String(n)); }
+  const savedName = () => { try { return localStorage.getItem("kq_cm_name") || ""; } catch (e) { return ""; } };
+  const saveName = v => { try { localStorage.setItem("kq_cm_name", v); } catch (e) {} };
+  function ago(t) {
+    const s = Math.max(0, (Date.now() - new Date(t).getTime()) / 1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+    return new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
+  const notInstalled = e => e && (e.code === "PGRST202" || /could not find the function/i.test(String(e.message || "")));
+  async function pollCounts() {
+    clearTimeout(CM.countTimer);
+    if (!document.hidden && store.loaded && status() !== "revealed") {
+      try {
+        const r = await rpc("kq_comment_counts", { p_crev: CM.crev });
+        if (r && r.crev != null) CM.missing = false;
+      if (r && r.counts) { CM.counts = r.counts; CM.on = r.on !== false; CM.crev = r.crev; renderBallot(); }
+      } catch (e) { if (notInstalled(e)) { CM.missing = true; renderComments(); } }
+    }
+    CM.countTimer = setTimeout(pollCounts, CM.missing ? 120000 : store.loaded ? 15000 : 2000);
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pollCounts(); });
+
+  function showComments(id) {
+    CM.id = id; CM.data = null; CM.editing = false;
+    $("#cm-body").value = ""; updateLeft();
+    $("#cm-name").value = savedName();
+    renderComments();
+    loadComments();
+  }
+  async function loadComments() {
+    clearTimeout(CM.timer);
+    const id = CM.id; if (!id) return;
+    try {
+      const r = await rpc("kq_comments_for", { p_nominee: id, p_device: DEVICE });
+      if (CM.id !== id) return;
+      CM.missing = false;
+      CM.data = r || { items: [], total: 0 };
+      if (typeof CM.data.on === "boolean") CM.on = CM.data.on;
+      CM.counts[id] = Number(CM.data.total) || 0;
+    } catch (e) {
+      if (notInstalled(e)) CM.missing = true;
+      else if (CM.id === id && !CM.data) CM.data = { error: true };
+    }
+    renderComments();
+    if (CM.id === id) CM.timer = setTimeout(loadComments, document.hidden ? 30000 : 10000);
+  }
+  function updateLeft() {
+    const left = 200 - $("#cm-body").value.length;
+    $("#cm-left").textContent = String(left);
+    $("#cm-left").classList.toggle("low", left <= 20);
+    $("#cm-post").disabled = CM.busy || !$("#cm-body").value.trim();
+  }
+  function renderComments() {
+    $("#pf-comments").hidden = CM.missing;
+    if (CM.missing) return;
+    const d = CM.data, items = d && Array.isArray(d.items) ? d.items : [];
+    const mine = items.find(x => x.mine), others = items.filter(x => !x.mine);
+    const total = d && !d.error ? Number(d.total) || 0 : null;
+    $("#cm-count").textContent = total ? String(total) : "";
+    const note = $("#cm-note");
+    note.hidden = true;
+    if (d && d.error) { note.hidden = false; note.textContent = "Comments couldn't load. Check your connection."; }
+    else if (!CM.on) { note.hidden = false; note.textContent = "The organizers have turned comments off."; }
+
+    // this phone's comment
+    const mb = $("#cm-mine"); mb.replaceChildren();
+    if (mine && !CM.editing) {
+      mb.append(h("div", { class: "cm-item mine" },
+        h("div", { class: "cm-by" }, h("b", { text: mine.author || "You" }), h("span", { class: "cm-you", text: "Your comment" }), h("time", { text: ago(mine.at) })),
+        h("p", { text: mine.body }),
+        h("div", { class: "cm-acts" },
+          CM.on ? h("button", { type: "button", class: "linkbtn", onclick: () => {
+            CM.editing = true; $("#cm-body").value = mine.body; $("#cm-name").value = mine.author || savedName(); updateLeft(); renderComments(); $("#cm-body").focus();
+          } }, "Edit") : null,
+          h("button", { type: "button", class: "linkbtn danger", disabled: CM.busy || null, onclick: removeMine }, "Delete"))));
+    }
+    // form: shown when comments are on and this phone has no comment yet (or is editing it)
+    const form = $("#cm-form");
+    form.hidden = !(CM.on && d && !d.error && (!mine || CM.editing));
+    $("#cm-cancel").hidden = !CM.editing;
+    $("#cm-post").textContent = CM.editing ? "Save comment" : "Post comment";
+    updateLeft();
+
+    const ul = $("#cm-list"); ul.replaceChildren();
+    if (!d) ul.append(h("li", { class: "cm-empty", text: "Loading comments…" }));
+    else if (!d.error && !items.length) ul.append(h("li", { class: "cm-empty", text: CM.on ? "No comments yet. Be the first to cheer them on." : "No comments." }));
+    for (const x of others) ul.append(h("li", { class: "cm-item" },
+      h("div", { class: "cm-by" }, h("b", { text: x.author || "Guest" }), h("time", { text: ago(x.at) })),
+      h("p", { text: x.body })));
+    if (total > items.length) ul.append(h("li", { class: "cm-empty", text: `Showing the newest ${items.length} of ${total}.` }));
+  }
+  async function postComment(e) {
+    e.preventDefault();
+    const body = $("#cm-body").value.trim(), author = $("#cm-name").value.trim();
+    if (!body || CM.busy || !CM.id) return;
+    CM.busy = true; updateLeft();
+    try {
+      const r = await rpc("kq_comment", { p_device: DEVICE, p_nominee: CM.id, p_author: author, p_body: body });
+      if (r && r.ok) { saveName(author); CM.editing = false; $("#cm-body").value = ""; toast("Comment posted."); CM.crev = null; await loadComments(); pollCounts(); }
+      else toast(errText(r));
+    } catch (err) { toast(errText(err)); }
+    finally { CM.busy = false; updateLeft(); }
+  }
+  async function removeMine() {
+    if (CM.busy || !CM.id) return;
+    CM.busy = true; renderComments();
+    try {
+      const r = await rpc("kq_uncomment", { p_device: DEVICE, p_nominee: CM.id });
+      if (r && r.ok) { toast("Comment deleted."); CM.editing = false; CM.crev = null; await loadComments(); pollCounts(); }
+      else toast(errText(r));
+    } catch (err) { toast(errText(err)); }
+    finally { CM.busy = false; renderComments(); }
+  }
+  $("#cm-form").addEventListener("submit", postComment);
+  $("#cm-body").addEventListener("input", updateLeft);
+  $("#cm-cancel").addEventListener("click", () => { CM.editing = false; $("#cm-body").value = ""; renderComments(); });
 
   async function cast() {
     if (S.busy) return;
@@ -362,4 +492,5 @@
   });
   render();
   window.KQ.start();
+  setTimeout(pollCounts, 1500);
 })();
