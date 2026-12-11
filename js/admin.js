@@ -299,6 +299,7 @@
       h("canvas", { class: "stage-fx", id: "stage-fx", "aria-hidden": "true" }),
       h("div", { class: "stage-flash", id: "stage-flash", "aria-hidden": "true" }),
       h("div", { class: "stage-content", id: "stage-content", "aria-live": "polite" }),
+      h("div", { class: "stage-cmts", id: "stage-cmts", "aria-hidden": "true" }),
       h("div", { class: "stage-bar", id: "stage-bar", role: "toolbar", "aria-label": "Voting controls" }),
       h("button", { type: "button", class: "btn btn-sm stage-x", onclick: () => closeStage() }, "Exit")
     );
@@ -414,7 +415,7 @@
     const on = location.hash === "#stage" && !!S.pin;
     stg.hidden = !on;
     document.body.classList.toggle("staging", on);
-    if (!on) { if (FX()) FX().stop(); STG.key = ""; return; }
+    if (!on) { if (FX()) FX().stop(); STG.key = ""; CW.stop(); return; }
     if (!STG.built) buildStage();
     if (FX()) FX().start();
     renderStageBar();
@@ -423,6 +424,7 @@
     if (STG.playing) return;                               // the reveal sequence owns the screen while it plays
     const key = stageKey(st);
     if (key !== STG.key) { STG.key = key; drawStageContent(st); STG.wake && STG.wake(); }
+    if (st === "revealed" && store.results) CW.start(); else CW.stop();
     const big = $("#stage-count"), n = S.tally ? S.tally.total : null;
     if (big && n != null && big.textContent !== String(n)) {
       big.textContent = n; big.classList.remove("bump"); void big.offsetWidth; big.classList.add("bump");
@@ -435,7 +437,7 @@
   // The reveal: build-up line, then King and Queen unveiled one after the other, then gold glitter.
   async function playReveal() {
     if (STG.playing || location.hash !== "#stage") return;
-    STG.playing = true; S.animate = false; renderStageBar();
+    STG.playing = true; S.animate = false; renderStageBar(); CW.stop();
     $("#stage").classList.add("playing");
     const box = $("#stage-content"), fx = FX();
     if (fx) { fx.celebrate(false); fx.intensity(2.8); }
@@ -459,6 +461,7 @@
     STG.playing = false; STG.key = stageKey(status());
     $("#stage").classList.remove("playing");
     renderStageBar(); STG.wake && STG.wake();
+    if (status() === "revealed") setTimeout(() => { if (!STG.playing) CW.start(); }, REDUCED_FX ? 200 : 1600);
   }
   function unveil(card) {
     if (!card) return;
@@ -475,6 +478,117 @@
       setTimeout(() => fx.burst(x, r.top + r.height * 0.06, { count: 80, power: 0.6 }), 850);   // as the crown lands
     }
   }
+
+  // ---------- comment wall: guests' comments pop up beside the winners ----------
+  // King comments on the left, Queen comments on the right, one at a time, in the empty space next to each card.
+  const CW = {
+    on: false, key: "", pool: {}, order: {}, spawnTimer: null, fetchTimer: null, side: 0,
+    start() {
+      const key = CATS.map(c => winners(store.results && store.results[c.key]).map(w => w.id).join(",")).join("/");
+      if (this.on && key === this.key) return;
+      this.stop(); this.on = true; this.key = key;
+      this.fetch().then(() => { if (this.on) this.spawn(); });
+    },
+    stop() {
+      this.on = false; this.key = "";
+      clearTimeout(this.spawnTimer); clearTimeout(this.fetchTimer);
+      const layer = $("#stage-cmts"); if (layer) layer.replaceChildren();
+    },
+    async fetch() {
+      clearTimeout(this.fetchTimer);
+      for (const c of CATS) {
+        const ws = winners(store.results && store.results[c.key]);
+        const list = [];
+        for (const w of ws) {
+          try {
+            const r = await rpc("kq_comments_for", { p_nominee: w.id, p_device: null });
+            for (const x of (r && r.items) || []) list.push({ id: x.id, author: x.author || "Guest", body: x.body, who: ws.length > 1 ? w.name : "" });
+          } catch (e) { /* comments not installed or offline */ }
+        }
+        const old = this.pool[c.key] || [];
+        this.pool[c.key] = list;
+        // keep the running order; new comments jump to the front of the queue
+        const seen = new Set(old.map(x => x.id));
+        const fresh = list.filter(x => !seen.has(x.id));
+        const keep = (this.order[c.key] || []).filter(x => list.some(y => y.id === x.id));
+        this.order[c.key] = [...fresh, ...keep];
+      }
+      if (this.on) this.fetchTimer = setTimeout(() => this.fetch(), 20000);
+    },
+    next(cat) {
+      if (!(this.pool[cat] || []).length) return null;
+      if (!(this.order[cat] || []).length) this.order[cat] = [...this.pool[cat]].sort(() => Math.random() - 0.5);
+      return this.order[cat].shift();
+    },
+    // Everything the bubbles must stay clear of on that side: the photo frame and the title/name/votes text.
+    blocks(cat) {
+      const card = document.querySelector(`#stage-content .wc[data-cat="${cat}"]`);
+      if (!card) return null;
+      return [card.querySelector(".wc-frame"), ...card.querySelectorAll(".wc-title,.wc-name,.wc-tie,.wc-votes")]
+        .filter(Boolean).map(el => el.getBoundingClientRect()).filter(r => r.width);
+    },
+    spawn() {
+      clearTimeout(this.spawnTimer);
+      if (!this.on) return;
+      const layer = $("#stage-cmts");
+      const cats = CATS.map(c => c.key).filter(k => (this.pool[k] || []).length);
+      if (layer && cats.length && !document.hidden) {
+        const cat = cats[this.side++ % cats.length];
+        const x = this.next(cat), blocks = this.blocks(cat);
+        if (x && blocks && blocks.length) this.place(layer, cat, x, blocks);
+      }
+      const busy = cats.length ? 2600 / cats.length + 600 : 6000;
+      this.spawnTimer = setTimeout(() => this.spawn(), busy);
+    },
+    place(layer, cat, x, blocks) {
+      const W = innerWidth, H = innerHeight, edge = 16, frame = blocks[0];
+      const gap = Math.max(24, frame.width * 0.16);
+      // widest the bubble can be beside the photo frame
+      const room = cat === "king" ? frame.left - gap - edge : W - edge - (frame.right + gap);
+      if (room < 150) return;                 // screen too narrow for side bubbles
+      const width = Math.min(320, room);
+      const b = h("div", { class: "cw-bubble cw-" + cat, style: `width:${width}px` },
+        h("p", { text: x.body }),
+        h("div", { class: "cw-by" }, h("b", { text: x.author }), x.who ? h("span", { text: " for " + x.who }) : null));
+      b.style.visibility = "hidden";
+      layer.append(b);
+      const bh = b.offsetHeight;
+      const others = [...layer.querySelectorAll(".cw-" + cat)].filter(o => o !== b && !o.classList.contains("out"))
+        .map(o => ({ t: parseFloat(o.style.top), b: parseFloat(o.style.top) + o.offsetHeight }));
+      let spot = null;
+      for (let tries = 0; tries < 20 && !spot; tries++) {
+        const t = H * 0.12 + Math.random() * Math.max(0, H * 0.74 - bh);
+        if (!others.every(o => t + bh + 14 < o.t || t > o.b + 14)) continue;
+        // the inner limit at this height: the nearest block edge that shares these rows
+        const rows = blocks.filter(r => r.bottom > t - 8 && r.top < t + bh + 8);
+        const inner = cat === "king"
+          ? Math.min(frame.left - gap, ...rows.map(r => r.left - gap))
+          : Math.max(frame.right + gap, ...rows.map(r => r.right + gap));
+        const free = cat === "king" ? inner - edge : W - edge - inner;
+        if (free < width) continue;
+        const slack = free - width;
+        const left = cat === "king" ? edge + slack * (0.3 + Math.random() * 0.7) : inner + slack * Math.random() * 0.7;
+        spot = { t, left };
+      }
+      if (!spot) {                            // side is full: retire the oldest bubble there and try again next turn
+        b.remove();
+        const old = layer.querySelector(".cw-" + cat + ":not(.out)");
+        if (old) this.retire(old);
+        this.order[cat].unshift(x);
+        return;
+      }
+      b.style.top = spot.t + "px"; b.style.left = spot.left + "px";
+      b.style.setProperty("--tilt", ((Math.random() * 5 - 2.5).toFixed(2)) + "deg");
+      b.style.visibility = "";
+      b.classList.add("in");
+      setTimeout(() => this.retire(b), 8500 + Math.min(4000, x.body.length * 35));
+    },
+    retire(b) {
+      if (!b.isConnected || b.classList.contains("out")) return;
+      b.classList.add("out");
+      setTimeout(() => b.remove(), REDUCED_FX ? 300 : 900);
+    }
+  };
 
   // ---------- wiring ----------
   const voterUrl = new URL("./", location.href).href;

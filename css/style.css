@@ -484,3 +484,28 @@ body.entering .page > *:nth-child(n+4){animation-delay:.16s}
 .cm-admin .cm-item > div{display:grid;gap:3px;min-width:0}
 .cm-admin small{color:var(--muted)}
 .cm-admin .cm-item .actions{gap:6px}
+
+/* projector: guest comments popping up beside the winners */
+.stage-cmts{position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+.cw-bubble{position:absolute;display:grid;gap:8px;padding:14px 18px 13px;border-radius:20px;
+  background:linear-gradient(160deg,rgba(32,40,26,.92),rgba(14,19,12,.92));border:1px solid rgba(220,181,99,.55);
+  box-shadow:0 0 0 1px rgba(220,181,99,.12),0 18px 50px -14px rgba(0,0,0,.8),0 0 34px -6px rgba(220,181,99,.35);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transform:rotate(var(--tilt,0deg)) scale(.4);transform-origin:var(--origin,center)}
+.cw-king{--origin:100% 50%}
+.cw-queen{--origin:0% 50%}
+.cw-bubble::after{content:"";position:absolute;top:calc(50% - 9px);width:16px;height:16px;background:rgba(22,29,18,.95);border:1px solid rgba(220,181,99,.55);transform:rotate(45deg)}
+.cw-king::after{right:-9px;border-left:0;border-bottom:0}
+.cw-queen::after{left:-9px;border-right:0;border-top:0}
+.cw-bubble p{margin:0;font-size:clamp(1rem,1.25vw,1.35rem);line-height:1.35;color:var(--text);overflow-wrap:anywhere}
+.cw-by{font-size:clamp(.72rem,.85vw,.9rem);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cw-by b{font-weight:600}
+.cw-by span{color:var(--muted);letter-spacing:.06em;text-transform:none}
+.cw-bubble.in{animation:cw-pop .75s cubic-bezier(.2,1.5,.4,1) forwards, cw-float 9s ease-in-out .75s infinite alternate}
+.cw-bubble.out{animation:cw-out .9s ease-in forwards}
+@keyframes cw-pop{0%{opacity:0;transform:rotate(var(--tilt)) scale(.4)}60%{opacity:1}100%{opacity:1;transform:rotate(var(--tilt)) scale(1)}}
+@keyframes cw-float{from{opacity:1;transform:rotate(var(--tilt)) translateY(0)}to{opacity:1;transform:rotate(var(--tilt)) translateY(-14px)}}
+@keyframes cw-out{from{opacity:1;transform:rotate(var(--tilt)) translateY(-14px) scale(1)}to{opacity:0;transform:rotate(var(--tilt)) translateY(-40px) scale(.9);filter:blur(4px)}}
+@media (prefers-reduced-motion: reduce){
+  .cw-bubble.in{animation:cw-fade .3s forwards}.cw-bubble.out{animation:cw-fade .3s reverse forwards}
+  @keyframes cw-fade{from{opacity:0}to{opacity:1}}
+}
